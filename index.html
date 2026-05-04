@@ -3,8 +3,11 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Kalkulator Medikinet</title>
+    <title>Kalkulator Medikinet PRO</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+
     <style>
         body {
             font-family: 'Segoe UI', Arial, sans-serif;
@@ -25,14 +28,45 @@
         h2 {
             text-align: center;
             color: #1a73e8;
+            margin-bottom: 15px;
+        }
+
+        /* Przełącznik trybów */
+        .mode-selector {
+            display: flex;
+            background: #eee;
+            border-radius: 12px;
+            padding: 4px;
             margin-bottom: 20px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+            background: transparent;
+            font-size: 13px;
+        }
+
+        .mode-btn.active-take {
+            background: #1a73e8;
+            color: white;
+        }
+
+        .mode-btn.active-plan {
+            background: #f59e0b;
+            color: white;
         }
 
         label {
             display: block;
             margin-top: 15px;
             font-weight: 600;
-            font-size: 13px;
+            font-size: 12px;
             color: #666;
         }
 
@@ -49,41 +83,37 @@
         .btn-group {
             display: flex;
             gap: 10px;
-            margin-top: 20px;
+            margin-top: 15px;
         }
 
-        button {
+        button.action-btn {
             flex: 1;
-            padding: 14px;
+            padding: 12px;
             border: none;
-            border-radius: 12px;
+            border-radius: 10px;
             font-weight: bold;
             cursor: pointer;
-            transition: 0.2s;
-            font-size: 14px;
+            font-size: 12px;
         }
 
         .btn-gen {
-            background: #1a73e8;
-            color: white;
+            background: #e2e8f0;
+            color: #475569;
         }
 
         .btn-del {
-            background: #ea4335;
-            color: white;
-        }
-
-        button:active {
-            transform: scale(0.98);
+            background: #fee2e2;
+            color: #b91c1c;
         }
 
         .stats {
             margin-top: 20px;
             padding: 15px;
-            background: #e8f0fe;
+            background: #f8fafc;
             border-radius: 12px;
-            line-height: 1.5;
+            line-height: 1.6;
             border-left: 6px solid #1a73e8;
+            font-size: 14px;
         }
 
         .grid {
@@ -106,42 +136,56 @@
             border-radius: 10px;
             text-align: center;
             cursor: pointer;
-            background: #f8f9fa;
+            background: #fff;
             font-size: 11px;
-            border: 1px solid #eee;
-            min-height: 45px;
+            border: 1px solid #e2e8f0;
+            min-height: 50px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
         }
 
         .day b {
             font-size: 14px;
-            display: block;
-            margin: 2px 0;
         }
 
         .day small {
-            color: #888;
-            font-weight: bold;
             font-size: 9px;
+            color: #94a3b8;
         }
 
-        .day.active {
-            background: #1a73e8;
-            color: white;
-            border-color: #1a73e8;
+        /* Style dla dawek */
+        .dose-tag {
+            font-weight: bold;
+            margin-top: 2px;
         }
 
-        .day.active small {
-            color: #e8f0fe;
-        }
-
-        .day.today {
-            border: 2px solid #1a73e8;
-            background: #fff;
+        .take-val {
             color: #1a73e8;
         }
 
+        .plan-val {
+            color: #f59e0b;
+            font-style: italic;
+        }
+
+        /* Klasy aktywne */
+        .day.has-take {
+            background: #eef2ff;
+            border-color: #1a73e8;
+        }
+
+        .day.has-plan {
+            border: 2px dashed #f59e0b;
+        }
+
+        .day.today {
+            box-shadow: 0 0 0 2px #1a73e8 inset;
+        }
+
         .warning {
-            color: #d93025;
+            color: #ea4335;
             font-weight: bold;
         }
     </style>
@@ -150,152 +194,146 @@
 <body>
 
     <div class="container">
-        <h2>💊 Medikinet Log</h2>
+        <h2>💊 Medikinet Tracker</h2>
 
-        <label>Suma tabletek (w jednostkach 10mg)</label>
-        <input type="number" id="pills_total" value="117">
-
-        <label>Data startu</label>
-        <input type="date" id="start_date">
-
-        <div class="btn-group">
-            <button class="btn-gen" onclick="generate()">ODŚWIEŻ</button>
-            <button class="btn-del" onclick="clearAll()">KASUJ WSZYSTKO</button>
+        <div class="mode-selector">
+            <button id="btn-take" class="mode-btn active-take" onclick="setMode('take')">ODHACZANIE</button>
+            <button id="btn-plan" class="mode-btn" onclick="setMode('plan')">PLANOWANIE</button>
         </div>
 
-        <div class="stats" id="stats">Wczytywanie...</div>
+        <label>Zapas w pudełku (jednostki 10mg)</label>
+        <input type="number" id="pills_total" value="117">
+
+        <label>Data startu kalendarza</label>
+        <input type="date" id="start_date">
+
+        <div class="stats" id="stats">Wczytywanie danych...</div>
+
         <div class="grid" id="calendar"></div>
+
+        <div class="btn-group">
+            <button class="action-btn btn-gen" onclick="generate()">ODŚWIEŻ WIDOK</button>
+            <button class="action-btn btn-del" onclick="clearAll()">WYCZYŚĆ WSZYSTKO</button>
+        </div>
     </div>
 
     <script>
-        const pillsEl = document.getElementById("pills_total");
-        const startEl = document.getElementById("start_date");
-        const calendar = document.getElementById("calendar");
-        const stats = document.getElementById("stats");
+        const _supabase = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY);
+        let currentMode = 'take'; // 'take' lub 'plan'
+        let savedData = {};
         const monthNames = ["STY", "LUT", "MAR", "KWI", "MAJ", "CZE", "LIP", "SIE", "WRZ", "PAŹ", "LIS", "GRU"];
 
-        let today = new Date();
-        today.setHours(0, 0, 0, 0);
-        startEl.value = today.toISOString().split('T')[0];
-        let savedData = {};
+        function setMode(m) {
+            currentMode = m;
+            document.getElementById('btn-take').className = `mode-btn ${m === 'take' ? 'active-take' : ''}`;
+            document.getElementById('btn-plan').className = `mode-btn ${m === 'plan' ? 'active-plan' : ''}`;
+        }
 
         async function loadFromDB() {
             try {
-                // Fetch danych z funkcji Netlify
-                const res = await fetch("/.netlify/functions/supabase");
-                const data = await res.json();
+                const { data: doses } = await _supabase.from("pill_calendar").select("*");
+                const { data: settings } = await _supabase.from("pills_settings").select("*").eq('id', 1).maybeSingle();
 
                 savedData = {};
-                if (data.doses) {
-                    data.doses.forEach(item => { savedData[item.date] = item.dose; });
-                }
-
-                if (data.settings) {
-                    pillsEl.value = data.settings.total;
-                }
+                if (doses) doses.forEach(d => { savedData[d.date] = { dose: d.dose || 0, planned: d.planned_dose || 0 }; });
+                if (settings) document.getElementById("pills_total").value = settings.total;
 
                 generate();
-            } catch (e) {
-                console.error("Błąd ładowania:", e);
-                stats.innerHTML = "Błąd połączenia z bazą danych.";
-            }
-        }
-
-        pillsEl.onchange = async () => {
-            updateSummary(); // Szybka aktualizacja wizualna
-            await fetch("/.netlify/functions/supabase", {
-                method: "POST",
-                body: JSON.stringify({ total: Number(pillsEl.value) })
-            });
-        };
-
-        async function clearAll() {
-            if (!confirm("Czy na pewno chcesz wyczyścić cały kalendarz?")) return;
-            stats.innerHTML = "Czyszczenie...";
-            await fetch("/.netlify/functions/supabase", { method: "DELETE" });
-            savedData = {};
-            generate();
+            } catch (e) { stats.innerHTML = "Błąd bazy danych."; }
         }
 
         function generate() {
-            calendar.innerHTML = "";
-            const startDate = new Date(startEl.value);
-            const daysToShow = 63; // 9 tygodni
+            const cal = document.getElementById("calendar");
+            cal.innerHTML = "";
+            const start = new Date(document.getElementById("start_date").value);
 
-            // Nagłówki dni tygodnia
-            ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"].forEach(name => {
-                const h = document.createElement("div");
-                h.className = "head";
-                h.innerText = name;
-                calendar.appendChild(h);
+            ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"].forEach(n => {
+                const h = document.createElement("div"); h.className = "head"; h.innerText = n; cal.appendChild(h);
             });
 
-            // Przesunięcie kalendarza (puste pola)
-            let firstDay = (startDate.getDay() + 6) % 7;
-            for (let i = 0; i < firstDay; i++) {
-                calendar.appendChild(document.createElement("div"));
-            }
+            let firstDay = (start.getDay() + 6) % 7;
+            for (let i = 0; i < firstDay; i++) cal.appendChild(document.createElement("div"));
 
-            // Generowanie dni
-            for (let i = 0; i < daysToShow; i++) {
-                const current = new Date(startDate);
-                current.setDate(startDate.getDate() + i);
-                const dateStr = current.toISOString().split('T')[0];
+            for (let i = 0; i < 63; i++) {
+                const cur = new Date(start); cur.setDate(start.getDate() + i);
+                const dStr = cur.toISOString().split('T')[0];
+                const data = savedData[dStr] || { dose: 0, planned: 0 };
 
                 const box = document.createElement("div");
-                box.className = "day";
-                if (current.getTime() === today.getTime()) box.classList.add("today");
+                box.className = `day ${dStr === new Date().toISOString().split('T')[0] ? 'today' : ''}`;
+                if (data.dose > 0) box.classList.add("has-take");
+                if (data.planned > 0) box.classList.add("has-plan");
 
-                let dose = savedData[dateStr] || 0;
-                box.dataset.date = dateStr;
-                box.dataset.dose = dose;
+                box.innerHTML = `<small>${monthNames[cur.getMonth()]}</small><b>${cur.getDate()}</b>`;
 
-                renderBox(box, current, dose);
+                const info = document.createElement("div");
+                info.className = "dose-tag";
+                let html = "";
+                if (data.dose > 0) html += `<span class="take-val">${data.dose}</span>`;
+                if (data.planned > 0) html += `${html ? '+' : ''}<span class="plan-val">${data.planned}p</span>`;
+                info.innerHTML = html;
+                box.appendChild(info);
 
-                box.onclick = async () => {
-                    let currentDose = Number(box.dataset.dose);
-                    let newDose = (currentDose + 1) > 6 ? 0 : currentDose + 1;
-
-                    // Update lokalny (natychmiastowy)
-                    box.dataset.dose = newDose;
-                    savedData[dateStr] = newDose;
-                    renderBox(box, current, newDose);
-                    updateSummary();
-
-                    // Update w bazie (w tle)
-                    await fetch("/.netlify/functions/supabase", {
-                        method: "POST",
-                        body: JSON.stringify({ date: dateStr, dose: newDose })
-                    });
-                };
-                calendar.appendChild(box);
+                box.onclick = () => updateDay(dStr, box, cur);
+                cal.appendChild(box);
             }
-
-            // AKTUALIZACJA PODSUMOWANIA (Raz, po wygenerowaniu całości)
             updateSummary();
         }
 
-        function renderBox(box, date, dose) {
-            const mName = monthNames[date.getMonth()];
-            box.innerHTML = `<small>${mName}</small><b>${date.getDate()}</b>${dose > 0 ? dose + ' tbl' : '&nbsp;'}`;
-            if (dose > 0) box.classList.add("active");
-            else box.classList.remove("active");
+        async function updateDay(dStr, box, curDate) {
+            if (!savedData[dStr]) savedData[dStr] = { dose: 0, planned: 0 };
+
+            if (currentMode === 'take') {
+                savedData[dStr].dose = (savedData[dStr].dose + 1) > 6 ? 0 : savedData[dStr].dose + 1;
+            } else {
+                savedData[dStr].planned = (savedData[dStr].planned + 1) > 6 ? 0 : savedData[dStr].planned + 1;
+            }
+
+            // Natychmiastowe odświeżenie widoku dnia
+            generate();
+
+            await _supabase.from("pill_calendar").upsert({
+                date: dStr,
+                dose: savedData[dStr].dose,
+                planned_dose: savedData[dStr].planned
+            }, { onConflict: ["date"] });
         }
 
         function updateSummary() {
-            let used = Object.values(savedData).reduce((a, b) => a + b, 0);
-            let total = Number(pillsEl.value);
-            let left = total - used;
-            stats.innerHTML = `
-                <b>Zapas (jedn. 10mg):</b> ${total} | <b>Zużyte:</b> ${used}<br>
-                <b>Zostało:</b> <span class="${left < 0 ? 'warning' : ''}">${left}</span>
+            let totalUsed = 0;
+            let totalPlanned = 0;
+            Object.values(savedData).forEach(d => {
+                totalUsed += d.dose;
+                totalPlanned += d.planned;
+            });
+
+            const startStock = Number(document.getElementById("pills_total").value);
+            const inBox = startStock - totalUsed;
+            const final = inBox - totalPlanned;
+
+            document.getElementById("stats").innerHTML = `
+                <b>W pudełku:</b> ${inBox} szt.<br>
+                <b>Zaplanowane:</b> ${totalPlanned} szt.<br>
+                <b>Zostanie po planie:</b> <span class="${final < 0 ? 'warning' : ''}">${final}</span>
             `;
         }
 
-        // Start aplikacji
+        document.getElementById("pills_total").onchange = async (e) => {
+            updateSummary();
+            await _supabase.from("pills_settings").upsert({ id: 1, total: Number(e.target.value) });
+        };
+
+        async function clearAll() {
+            if (confirm("Czyścić wszystko?")) {
+                await _supabase.from("pill_calendar").delete().neq("dose", -1);
+                savedData = {}; generate();
+            }
+        }
+
+        const t = new Date(); t.setHours(0, 0, 0, 0);
+        document.getElementById("start_date").value = t.toISOString().split('T')[0];
         window.onload = loadFromDB;
     </script>
-
 </body>
 
 </html>
